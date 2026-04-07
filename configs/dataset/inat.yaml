@@ -1,0 +1,6 @@
+name: inat
+root: data/iNaturalist
+num_classes: 8142
+imbalance_factor: 500
+download: false
+img_size: 224

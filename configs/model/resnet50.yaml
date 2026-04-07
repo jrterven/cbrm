@@ -1,0 +1,3 @@
+backbone: resnet50
+classifier: norm_linear
+scale: 30.0

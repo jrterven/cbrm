@@ -1,0 +1,6 @@
+name: places_lt
+root: data/Places_LT
+num_classes: 365
+imbalance_factor: 996
+download: false
+img_size: 224

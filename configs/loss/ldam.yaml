@@ -1,0 +1,4 @@
+name: ldam
+max_margin: 0.5
+drw_start_epoch: 160
+beta: 0.9999

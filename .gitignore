@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Data (downloaded/generated datasets)
+data/cifar-10-batches-py/
+data/cifar-100-python/
+data/cifar-10-lt/
+data/cifar-100-lt/
+data/ImageNet_LT/
+data/Places_LT/
+data/iNaturalist/
+
+# Outputs and logs
+outputs/
+logs/
+*.log
+wandb/
+
+# Checkpoints
+*.pt
+*.pth
+*.ckpt
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets (never commit)
+.comet.config
+.env

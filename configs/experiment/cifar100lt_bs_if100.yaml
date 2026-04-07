@@ -1,0 +1,12 @@
+# @package _global_
+defaults:
+  - override /dataset: cifar100_lt
+  - override /model: resnet32_cifar
+  - override /loss: balanced_softmax
+  - override /train: stage1
+  - override /logging: comet
+
+dataset:
+  imbalance_factor: 100
+
+output_dir: outputs/cifar100_bs_if100_seed${seed}

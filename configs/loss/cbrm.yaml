@@ -1,0 +1,2 @@
+# Anchor loss for CBRM is Balanced Softmax by default
+name: balanced_softmax

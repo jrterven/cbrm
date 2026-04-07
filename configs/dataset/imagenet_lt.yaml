@@ -1,0 +1,6 @@
+name: imagenet_lt
+root: data/ImageNet_LT
+num_classes: 1000
+imbalance_factor: 256
+download: false
+img_size: 224

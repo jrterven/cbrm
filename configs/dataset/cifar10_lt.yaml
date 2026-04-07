@@ -1,0 +1,6 @@
+name: cifar10
+root: data/
+num_classes: 10
+imbalance_factor: 100
+download: true
+img_size: 32

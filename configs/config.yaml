@@ -1,0 +1,23 @@
+defaults:
+  - dataset: cifar100_lt
+  - model: resnet32_cifar
+  - loss: ce
+  - train: stage1
+  - logging: comet
+  - optional experiment: null
+  - _self_
+
+seed: 1
+output_dir: outputs/${dataset.name}_${loss.name}_if${dataset.imbalance_factor}_seed${seed}
+
+hydra:
+  run:
+    dir: .
+  output_subdir: null
+
+supcon:
+  enabled: false
+  weight: 0.1
+  temperature: 0.07
+  proj_hidden_dim: 256
+  proj_out_dim: 128

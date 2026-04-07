@@ -1,0 +1,3 @@
+backbone: resnet32_cifar
+classifier: norm_linear
+scale: 30.0
