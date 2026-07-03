@@ -208,14 +208,14 @@ bash tests/smoke_test.sh
 
 ## Citation
 
-If you use this code, please cite the associated paper once available.
+If you use this code, please cite the following manuscript:
 
 ```bibtex
 @misc{bscrt2026,
-  title  = {Balanced Softmax Classifier Retraining for Long-Tailed Recognition},
+  title  = {A Strong Balanced-Softmax Classifier-Retraining Baseline for Long-Tailed Recognition},
   author = {Anonymous},
   year   = {2026},
-  note   = {Code release}
+  note   = {Under review at Applied Artificial Intelligence}
 }
 ```
 
