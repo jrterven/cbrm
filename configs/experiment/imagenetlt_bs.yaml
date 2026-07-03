@@ -1,0 +1,9 @@
+# @package _global_
+defaults:
+  - override /dataset: imagenet_lt
+  - override /model: resnet50
+  - override /loss: balanced_softmax
+  - override /train: stage1_imagenet
+  - override /logging: comet
+
+output_dir: outputs/imagenet_balanced_softmax_seed${seed}

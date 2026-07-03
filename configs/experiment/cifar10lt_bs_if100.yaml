@@ -9,4 +9,4 @@ defaults:
 dataset:
   imbalance_factor: 100
 
-output_dir: outputs/cifar10_bs_if100_seed${seed}
+output_dir: outputs/cifar10_balanced_softmax_if${dataset.imbalance_factor}_seed${seed}

@@ -53,9 +53,11 @@ class CSVLogger:
         self.filepath = Path(filepath)
         self.filepath.parent.mkdir(parents=True, exist_ok=True)
         self.fieldnames = fieldnames
-        self._file = open(self.filepath, "w", newline="")
+        file_exists = self.filepath.exists() and self.filepath.stat().st_size > 0
+        self._file = open(self.filepath, "a", newline="")
         self._writer = csv.DictWriter(self._file, fieldnames=fieldnames)
-        self._writer.writeheader()
+        if not file_exists:
+            self._writer.writeheader()
         self._file.flush()
 
     def log(self, row: Dict[str, Any]) -> None:

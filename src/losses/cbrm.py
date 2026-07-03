@@ -213,10 +213,19 @@ def compute_margin_violations(
     w_true = classifier_weight[labels]
     w_neg = classifier_weight[neg_classes]
 
-    logit_true = classifier_scale * (probes * w_true).sum(dim=1)
-    logit_neg = classifier_scale * (probes * w_neg).sum(dim=1)
+    # Cosine-similarity margin (probes and w are L2-normalized). We
+    # intentionally do NOT multiply by `classifier_scale` here: `gamma` is
+    # configured in the [-1, 1] cosine-similarity range (e.g., `gamma0 ~ 0.2`
+    # is a 0.2-cosine margin). Mixing in `classifier_scale` (~30 for a
+    # norm_linear head) would make `gamma` effectively zero and produce
+    # softplus gradients ~`scale`× larger than the anchor loss, which
+    # catastrophically dominates optimization (see issue reproduced on
+    # CIFAR-100-LT / ImageNet-LT / Places-LT, April 2026).
+    del classifier_scale  # kept in signature for backward-compat
+    cos_true = (probes * w_true).sum(dim=1)
+    cos_neg = (probes * w_neg).sum(dim=1)
 
-    margin = logit_true - logit_neg  # (B,)
+    margin = cos_true - cos_neg  # (B,) cosine-similarity margin
     violations = F.softplus(gamma - margin)  # (B,)
 
     return violations

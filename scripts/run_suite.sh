@@ -14,7 +14,7 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 CONDA_ENV="cbrm"
 
 SUITE="${1:-smoke_test}"
-GPUS="${2:-0 1 2 3}"
+GPUS="${2:-0 1}"
 SESSION="cbrm_suite"
 
 echo "=== CBRM Experiment Suite ==="

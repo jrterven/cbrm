@@ -1,0 +1,31 @@
+# @package _global_
+# CBRM-BS Stage 2: Boundary-risk finetuning
+defaults:
+  - override /dataset: places_lt
+  - override /model: resnet50
+  - override /loss: balanced_softmax
+  - override /train: stage2_cbrm_places
+  - override /logging: comet
+
+stage1_checkpoint: outputs/places_cbrm_bs_s1_seed${seed}/best.pt
+output_dir: outputs/places_cbrm_bs_s2_seed${seed}
+
+cbrm:
+  enabled: true
+  lambda_cbr: 1.0
+  lambda_compact: 0.05
+  lambda_sep: 0.01
+  gamma0: 0.2
+  rho: 0.05
+  sigma0: 0.02
+  adaptive_sigma: false
+  alpha: 0.25
+  num_bisection_steps: 5
+  t_max: 0.8
+  use_tangent_thickening: true
+  negative_strategy: hardest
+  margin_type: frequency_adaptive
+  warmup_epochs: 3
+  num_prototypes: 2
+  prototype_momentum: 0.99
+  sep_margin: 0.0

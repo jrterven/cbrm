@@ -11,7 +11,7 @@ sampler: episodic_pk
 p_classes: 16
 k_samples: 8
 num_batches: 200
-num_workers: 4
+num_workers: 2
 pin_memory: true
 amp: false
 grad_accum_steps: 1

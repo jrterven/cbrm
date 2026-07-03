@@ -1,0 +1,10 @@
+# @package _global_
+# CBRM-BS Stage 1: Train representation with Balanced Softmax
+defaults:
+  - override /dataset: places_lt
+  - override /model: resnet50
+  - override /loss: balanced_softmax
+  - override /train: stage1_places
+  - override /logging: comet
+
+output_dir: outputs/places_cbrm_bs_s1_seed${seed}

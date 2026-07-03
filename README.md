@@ -1,442 +1,224 @@
-# CBRM: Counterfactual Boundary Risk Minimization
+# BS-cRT for Long-Tailed Recognition
 
-A complete, reproducible PyTorch research codebase for **long-tailed image classification**, implementing the Counterfactual Boundary Risk Minimization (CBRM) method alongside standard baselines.
+This repository contains PyTorch code for long-tailed image classification. The main method is **BS-cRT**: a simple two-stage classifier-retraining procedure that starts from a Balanced Softmax model, freezes the backbone, and retrains only the final cosine classifier with Balanced Softmax on balanced `P x K` batches.
 
-## Overview
+The repository also includes the original **CBRM** boundary-probe implementation as a diagnostic method. In our experiments, hardest-negative CBRM probes did not improve over the simpler BS-cRT recipe, so BS-cRT is the recommended method to use.
 
-Long-tailed distributions cause classifiers to over-fit head classes and under-perform on rare (tail) classes. CBRM addresses this by explicitly probing and hardening the *decision boundaries* between head and tail classes during a second-stage finetuning phase.
+## What BS-cRT Does
 
-### Method Summary
+BS-cRT separates representation learning from classifier balancing:
 
-CBRM is a **two-stage** approach:
+1. **Stage 1:** train a backbone and cosine classifier with Balanced Softmax on the original long-tailed training set.
+2. **Stage 2:** freeze the backbone, initialize the classifier from Stage 1, and retrain only the classifier under balanced class exposure.
+3. **Inference:** use the raw cosine logits, without adding the Balanced Softmax log-prior term.
 
-**Stage 1 — Representation Learning:** Train a backbone + classifier using standard training (CE, Balanced Softmax, etc.) with instance-balanced sampling. Optionally include a supervised contrastive branch.
+The stage-2 loss still uses the empirical long-tailed prior inside Balanced Softmax. The balanced sampler changes which classes are exposed to the classifier during retraining; it does not replace the loss prior with a uniform prior.
 
-**Stage 2 — Boundary-Risk Finetuning:** Fine-tune the last residual block and classifier using class-balanced episodic batches with the CBRM objective:
+This makes BS-cRT cheap to run and easy to deploy: it updates only the final classifier and does not change inference architecture, memory, or latency.
 
-1. **Multi-prototype class representation:** Each class $c$ maintains $M$ prototypes $\mu_{c,m}$ updated via EMA.
-2. **Hard negative selection:** For each sample $z_i$, find the hardest negative class $j_i = \arg\max_{k \neq y_i} \text{logit}_k$.
-3. **Boundary probe bisection:** Search along $p(t) = \text{normalize}(z_i + t \cdot d_i)$ where $d_i = \text{normalize}(\mu_{\text{neg}} - \mu_{\text{pos}})$ to find $t^*$ where $\text{logit}_{y_i}(p(t^*)) \approx \text{logit}_{j_i}(p(t^*))$.
-4. **Tangent thickening:** Perturb probes orthogonally: $b_i = \text{normalize}(p(t^*) + \sigma \cdot \xi_\perp)$.
-5. **Margin violation:** $v_i = \text{softplus}(\gamma_i - (\text{logit}_{y_i}(b_i) - \text{logit}_{j_i}(b_i)))$.
-6. **Class-balanced risk:** Average violations per class, optionally using top-$k$ (CVaR).
+## Repository Layout
 
-Total Stage-2 loss:
+```text
+configs/      Hydra configs for datasets, models, losses, and training stages
+src/          Data loaders, samplers, models, losses, training engine, metrics
+scripts/      Training, evaluation, experiment-launch, and result-summary utilities
+tests/        Unit tests and smoke tests
+outputs/      Local experiment outputs, ignored by git
+data/         Local datasets, ignored by git
+```
 
-$$L = L_{\text{anchor}} + \lambda_{\text{cbr}} L_{\text{cbr}} + \lambda_{\text{compact}} L_{\text{compact}} + \lambda_{\text{sep}} L_{\text{sep}}$$
 
 ## Installation
 
-### Prerequisites
-- NVIDIA GPU(s) with CUDA support
-- Conda with the `cbrm` environment (PyTorch ≥ 2.0, torchvision, comet-ml)
+Prerequisites: Python >= 3.10, Conda, PyTorch with CUDA support for GPU training.
 
-### Setup
 ```bash
-# Clone and setup
-cd ~/dev/cbrm
-bash scripts/setup.sh
-```
-
-This will:
-- Install all Python dependencies into the `cbrm` conda env
-- Create `data/`, `outputs/`, `logs/` directories
-- Install the `cbrm` package in editable mode
-
-### Manual dependency install (if needed)
-```bash
+conda create -n cbrm python=3.11 -y
 conda activate cbrm
 pip install -r requirements.txt
 pip install -e .
 ```
 
-## Dataset Preparation
+The helper script performs the same setup:
 
-### CIFAR-10-LT / CIFAR-100-LT
-Auto-downloaded from torchvision. Generate long-tail splits:
 ```bash
-conda run -n cbrm python scripts/make_cifar_lt.py --dataset cifar100 --imbalance_factors 10 50 100 200
-conda run -n cbrm python scripts/make_cifar_lt.py --dataset cifar10 --imbalance_factors 50 100 200
+bash scripts/setup.sh
 ```
 
-### ImageNet-LT
-1. Download ImageNet ILSVRC2012 (train + val)
-2. Download split files from [OLTR](https://github.com/zhmiao/OpenLongTailRecognition-OLTR)
-3. Place in:
-```
-data/ImageNet_LT/
-    train/          # ImageFolder format
-    val/
-    ImageNet_LT_train.txt
-    ImageNet_LT_test.txt
-```
+## Data Preparation
 
-### Places-LT
-1. Download Places365 dataset
-2. Download split files from [OLTR](https://github.com/zhmiao/OpenLongTailRecognition-OLTR)
-3. Place in:
-```
-data/Places_LT/
-    train/
-    val/
-    Places_LT_train.txt
-    Places_LT_test.txt
-```
+### CIFAR-10-LT and CIFAR-100-LT
 
-### iNaturalist 2018
-1. Download from [iNat Competition](https://github.com/visipedia/inat_comp/tree/master/2018)
-2. Place in:
-```
-data/iNaturalist/
-    train_val2018/
-    train2018.json
-    val2018.json
-```
+The CIFAR datasets are downloaded through `torchvision`. Generate long-tailed splits with:
 
-## Training
-
-### Single-Stage Baselines
 ```bash
-# Cross-Entropy
+conda run -n cbrm python scripts/make_cifar_lt.py \
+  --dataset cifar100 --imbalance_factors 10 50 100 200
+
+conda run -n cbrm python scripts/make_cifar_lt.py \
+  --dataset cifar10 --imbalance_factors 50 100 200
+```
+
+Generated datasets are stored under `data/` and are ignored by git.
+
+### ImageNet-LT, Places-LT, and iNaturalist
+
+Dataset loaders and configs are included for ImageNet-LT, Places-LT, and iNaturalist-style long-tailed recognition. Put images and split files under `data/` according to the paths in `configs/dataset/*.yaml`. For ImageNet-LT and Places-LT, use the standard long-tailed split files and update the corresponding YAML paths if your local directory layout differs.
+
+## Running BS-cRT
+
+The cleanest workflow is to train Stage 1 explicitly, then pass its checkpoint to Stage 2.
+
+### 1. Train the Balanced Softmax Stage-1 model
+
+```bash
+conda run -n cbrm python scripts/train_stage1.py \
+  experiment=cifar100lt_bs_if100 \
+  seed=1 \
+  output_dir=outputs/cifar100lt_if100_bs_s1_seed1 \
+  logging.comet.enabled=false
+```
+
+This writes checkpoints and metrics under `outputs/cifar100lt_if100_bs_s1_seed1/`. The trainer saves `best.pt` for monitoring and periodic `epoch_*.pt` checkpoints. If you want a fixed-schedule protocol, use the final epoch checkpoint, for example `epoch_199.pt` for the default 200-epoch Stage 1 schedule.
+
+### 2. Run BS-cRT Stage 2
+
+BS-cRT uses the stage-2 training script with CBRM components disabled and the backbone frozen:
+
+```bash
+conda run -n cbrm python scripts/train_stage2.py \
+  experiment=cifar100lt_cbrm_bs_if100_stage2 \
+  seed=1 \
+  stage1_checkpoint=outputs/cifar100lt_if100_bs_s1_seed1/epoch_199.pt \
+  cbrm.enabled=false \
+  train.freeze_backbone=true \
+  train.unfreeze_last_block=false \
+  output_dir=outputs/cifar100lt_if100_bscrt_seed1 \
+  logging.comet.enabled=false
+```
+
+For fixed-schedule reporting, use the final Stage-2 checkpoint, for example `epoch_39.pt` for the default 40-epoch schedule. The trainer also writes `final_eval/metrics.json` at the end of training.
+
+### What the BS-cRT Overrides Mean
+
+- `cbrm.enabled=false` disables boundary probes, prototype memory, and CBRM auxiliary terms.
+- `train.freeze_backbone=true` freezes the full backbone.
+- `train.unfreeze_last_block=false` keeps all backbone blocks frozen.
+- The trainable parameters are only the final cosine classifier.
+- Stage 2 uses `train.sampler=episodic_pk` with `P=16`, `K=8` by default.
+- If a selected class has fewer than `K` examples, the sampler draws with replacement.
+
+## Running Baselines
+
+### End-to-end Balanced Softmax
+
+```bash
+conda run -n cbrm python scripts/train_stage1.py \
+  experiment=cifar100lt_bs_if100 seed=1 logging.comet.enabled=false
+```
+
+### Classical cRT
+
+```bash
+conda run -n cbrm python scripts/train_stage1.py \
+  experiment=cifar100lt_crt_if100_stage1 seed=1 logging.comet.enabled=false
+
+conda run -n cbrm python scripts/train_stage2.py \
+  experiment=cifar100lt_crt_if100_stage2 seed=1 logging.comet.enabled=false
+```
+
+### CE, Focal, and LDAM-DRW
+
+```bash
 conda run -n cbrm python scripts/train_stage1.py experiment=cifar100lt_ce_if100 seed=1
-
-# Focal Loss
 conda run -n cbrm python scripts/train_stage1.py experiment=cifar100lt_focal_if100 seed=1
-
-# LDAM-DRW
 conda run -n cbrm python scripts/train_stage1.py experiment=cifar100lt_ldam_if100 seed=1
-
-# Balanced Softmax
-conda run -n cbrm python scripts/train_stage1.py experiment=cifar100lt_bs_if100 seed=1
 ```
 
-### cRT (Classifier Retraining)
-```bash
-# Stage 1: representation learning
-conda run -n cbrm python scripts/train_stage1.py experiment=cifar100lt_crt_if100_stage1 seed=1
+## Optional CBRM Diagnostics
 
-# Stage 2: freeze backbone, retrain classifier
-conda run -n cbrm python scripts/train_stage2.py experiment=cifar100lt_crt_if100_stage2 seed=1
-```
-
-### CBRM-BS
-```bash
-# Stage 1: train with Balanced Softmax
-conda run -n cbrm python scripts/train_stage1.py experiment=cifar100lt_cbrm_bs_if100_stage1 seed=1
-
-# Stage 2: boundary-risk finetuning
-conda run -n cbrm python scripts/train_stage2.py experiment=cifar100lt_cbrm_bs_if100_stage2 seed=1
-```
-
-### Custom hyperparameters (Hydra overrides)
-```bash
-# Change imbalance factor
-conda run -n cbrm python scripts/train_stage1.py experiment=cifar100lt_bs_if100 dataset.imbalance_factor=200
-
-# Change CBRM parameters
-conda run -n cbrm python scripts/train_stage2.py experiment=cifar100lt_cbrm_bs_if100_stage2 \
-    cbrm.num_prototypes=4 cbrm.lambda_cbr=2.0 cbrm.alpha=0.5
-
-# Enable SupCon branch
-conda run -n cbrm python scripts/train_stage1.py experiment=cifar100lt_bs_if100 supcon.enabled=true
-```
-
-## Experiment Suites
-
-### Launch a full suite across 4 GPUs
-```bash
-# Main CIFAR-100-LT experiments (6 methods × 3 IFs × 3 seeds = 54+ runs)
-bash scripts/run_suite.sh cifar100lt_main
-
-# Ablations on CIFAR-100-LT IF=100
-bash scripts/run_suite.sh cifar100lt_ablations
-
-# Quick smoke test (2 epochs)
-bash scripts/run_suite.sh smoke_test
-```
-
-### Monitor experiments
-```bash
-# Check status
-bash scripts/status.sh
-
-# Attach to tmux
-bash scripts/attach_tmux.sh cbrm_suite
-
-# Kill a suite
-bash scripts/kill_suite.sh cbrm_suite
-```
-
-### Summarize results
-```bash
-conda run -n cbrm python scripts/summarize_results.py --input outputs/ --output outputs/summary
-conda run -n cbrm python scripts/plot_results.py --input outputs/summary/aggregated_results.csv
-```
-
-## Multi-GPU Strategy
-
-This codebase is designed for **4× GTX 1080 Ti** (11 GB VRAM each).
-
-### Concurrent single-GPU runs (default for CIFAR)
-Run 4 experiments simultaneously, one per GPU. This is the default strategy and is usually faster for many small runs:
-```
-GPU 0: CE seed 1
-GPU 1: Balanced Softmax seed 1
-GPU 2: cRT stage 1 seed 1
-GPU 3: CBRM-BS seed 1
-```
-
-The experiment scheduler (`scripts/run_experiments.py`) manages this automatically.
-
-### DDP for single large runs
-For ImageNet-scale or when you want to train one model across all GPUs:
-```bash
-CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --nproc_per_node=4 scripts/train_stage1.py \
-    experiment=cifar100lt_bs_if100 seed=1
-```
-
-Or using the launch scripts:
-```bash
-bash scripts/launch_stage1.sh --config cifar100lt_bs_if100 --seed 1 --ddp 0,1,2,3
-```
-
-## tmux Supervision Workflow
+CBRM is kept for diagnostic experiments on synthetic boundary probes. A standard CBRM stage-2 run is:
 
 ```bash
-# Launch suite
-bash scripts/run_suite.sh cifar100lt_main
-
-# List sessions
-tmux ls
-
-# Attach to suite
-tmux attach -t cbrm_suite
-
-# Navigate windows (Ctrl-b n = next, Ctrl-b p = previous, Ctrl-b w = list)
-
-# Detach (keep running): Ctrl-b d
-
-# Kill everything
-bash scripts/kill_suite.sh cbrm_suite
+conda run -n cbrm python scripts/train_stage2.py \
+  experiment=cifar100lt_cbrm_bs_if100_stage2 \
+  seed=1 \
+  logging.comet.enabled=false
 ```
 
-## Comet ML Setup
-
-CBRM integrates with [Comet ML](https://www.comet.com/) for experiment tracking.
-
-### Configuration
-Credentials are read from `~/.comet.config`:
-```ini
-[comet]
-api_key=YOUR_API_KEY
-workspace=YOUR_WORKSPACE
-```
-
-Config options (in YAML):
-```yaml
-logging:
-  comet:
-    enabled: true
-    project_name: long-tail-experiments
-    workspace: null  # reads from ~/.comet.config
-    experiment_name: null  # auto-generated
-    tags: []
-```
-
-### Disable Comet
-```bash
-conda run -n cbrm python scripts/train_stage1.py ... logging.comet.enabled=false
-```
-
-### Logged data
-- Hyperparameters
-- Training loss / validation metrics per epoch
-- Final test metrics
-- Confusion matrices
-- Output directory and git commit hash
-- Experiment name, method, dataset, IF, seed
-
-## Evaluation
-
-### Standalone evaluation
-```bash
-conda run -n cbrm python scripts/eval.py --checkpoint outputs/cifar100_bs_if100_seed1/best.pt
-```
-
-### Metrics computed
-| Metric | Description |
-|--------|-------------|
-| Top-1 Accuracy | Overall accuracy |
-| Balanced Accuracy | Mean of per-class accuracies |
-| Many/Medium/Few Accuracy | Accuracy by frequency bucket |
-| Macro-F1 | Macro-averaged F1 score |
-| Worst-Class Accuracy | Minimum per-class accuracy |
-| ECE | Expected Calibration Error |
-| Head→Tail / Tail→Head | Cross-bucket confusion rates |
-| Margin statistics | Logit margin by frequency bucket |
-
-### Outputs per run
-- `metrics.json` — all metric values
-- `per_class_metrics.csv` — per-class accuracy and train counts
-- `confusion_matrix.png` — normalized confusion matrix
-- `reliability_diagram.png` — calibration curve
-- `margin_histogram.png` — margin distribution by frequency bucket
-- `training_log.csv` — epoch-by-epoch training log
-
-## Ablations
-
-Run on CIFAR-100-LT IF=100 (included in `cifar100lt_ablations` suite):
-
-| Ablation | Config override |
-|----------|----------------|
-| Mean risk (vs top-k) | `cbrm.alpha=null` |
-| M=1 prototype | `cbrm.num_prototypes=1` |
-| M=4 prototypes | `cbrm.num_prototypes=4` |
-| No counterfactual probes | `cbrm.lambda_cbr=0.0` |
-| Random negative | `cbrm.negative_strategy=random` |
-| No tangent thickening | `cbrm.use_tangent_thickening=false` |
-| Full backbone freeze | `train.freeze_backbone=true train.unfreeze_last_block=false` |
-| Fixed margin | `cbrm.margin_type=fixed` |
-| Freq-adaptive margin | `cbrm.margin_type=frequency_adaptive` |
-
-## Testing
+Useful overrides:
 
 ```bash
-# Run all tests
-conda run -n cbrm python -m pytest tests/ -v
+# Random-negative probes
+conda run -n cbrm python scripts/train_stage2.py \
+  experiment=cifar100lt_cbrm_bs_if100_stage2 \
+  seed=1 \
+  cbrm.negative_strategy=random \
+  logging.comet.enabled=false
 
-# Run specific test
-conda run -n cbrm python -m pytest tests/test_losses.py -v
+# Frozen-backbone CBRM probe diagnostic
+conda run -n cbrm python scripts/train_stage2.py \
+  experiment=cifar100lt_cbrm_bs_if100_stage2 \
+  seed=1 \
+  train.freeze_backbone=true \
+  train.unfreeze_last_block=false \
+  logging.comet.enabled=false
+```
 
-# Smoke test (2-epoch full pipeline)
+For last-block finetuning CBRM variants, the classifier and the final residual block are trainable; earlier backbone blocks remain frozen.
+
+## Results and Summaries
+
+Each run directory contains the resolved config, logs, checkpoints, metrics, and final evaluation outputs. The most useful files are:
+
+```text
+outputs/<run>/config.yaml
+outputs/<run>/training_log.csv
+outputs/<run>/final_eval/metrics.json
+outputs/<run>/final_eval/per_class_metrics.csv
+```
+
+To aggregate local runs:
+
+```bash
+conda run -n cbrm python scripts/summarize_results.py --root outputs
+```
+
+If you use the optional indexing/reporting utilities, they read local `outputs/` directories and write aggregate tables under `outputs/tables/`. Generated outputs are ignored by git.
+
+## Reproducibility Notes
+
+- Seeds are passed through Hydra as `seed=<int>` and applied to `torch`, `numpy`, `random`, and CUDA where possible.
+- Resolved configs are saved in every run directory.
+- Checkpoints include optimizer and scheduler state.
+- Comet logging is optional. Disable it with `logging.comet.enabled=false`.
+- The default Stage-2 BS-cRT schedule uses 40 epochs, SGD, learning rate `0.01`, momentum `0.9`, weight decay `5e-4`, cosine decay, and episodic `P x K` sampling.
+
+## Tests
+
+```bash
+pytest tests
+```
+
+For a quick smoke test:
+
+```bash
 bash tests/smoke_test.sh
 ```
 
-## Reproducibility
+## Citation
 
-- All experiments use deterministic seeding (`torch`, `numpy`, `random`, CUDA)
-- Config snapshots are saved with every run
-- Git commit hash is logged
-- Class counts and split metadata are saved
-- Checkpoints include full optimizer/scheduler state for exact resume
+If you use this code, please cite the associated paper once available.
 
-## Expected Runtimes (4× GTX 1080 Ti)
-
-| Task | Approximate time |
-|------|-----------------|
-| CIFAR-100-LT Stage 1 (200 epochs) | ~1.5 hours |
-| CIFAR-100-LT Stage 2 CBRM (40 epochs) | ~20 minutes |
-| Full CIFAR-100-LT main suite (54 runs) | ~12-15 hours |
-| CIFAR-100-LT ablations (12 runs) | ~4 hours |
-| Smoke test | ~5 minutes |
-
-## Repository Structure
-
-```
-cbrm/
-├── README.md
-├── requirements.txt
-├── setup.py
-├── configs/
-│   ├── config.yaml              # Top-level Hydra config
-│   ├── dataset/                 # Dataset configs
-│   ├── model/                   # Model configs
-│   ├── loss/                    # Loss configs
-│   ├── train/                   # Training configs (stage1, stage2_cbrm, stage2_crt)
-│   ├── logging/                 # Logging configs (Comet)
-│   └── experiment/              # Experiment presets
-├── src/
-│   ├── data/
-│   │   ├── cifar_lt.py          # CIFAR-10/100-LT generation
-│   │   ├── imagenet_lt.py       # ImageNet-LT loader
-│   │   ├── places_lt.py         # Places-LT loader
-│   │   ├── inat.py              # iNaturalist loader
-│   │   ├── transforms.py        # Augmentations (CIFAR, ImageNet, SupCon)
-│   │   ├── samplers.py          # Instance, class-balanced, P×K episodic
-│   │   └── datasets.py          # Factory functions
-│   ├── models/
-│   │   ├── backbones.py         # ResNet-32 (CIFAR), ResNet-50
-│   │   ├── classifier.py        # NormLinear (cosine), Linear
-│   │   ├── projection_head.py   # MLP for SupCon
-│   │   └── prototypes.py        # Multi-prototype EMA memory
-│   ├── losses/
-│   │   ├── ce.py                # Cross-Entropy
-│   │   ├── focal.py             # Focal Loss
-│   │   ├── ldam.py              # LDAM-DRW
-│   │   ├── balanced_softmax.py  # Balanced Softmax
-│   │   ├── supcon.py            # Supervised Contrastive
-│   │   ├── cbrm.py              # CBRM (boundary probes, bisection, thickening)
-│   │   └── regularizers.py      # Compactness + separation
-│   ├── engine/
-│   │   ├── trainer.py           # Unified training loop
-│   │   ├── evaluator.py         # Evaluation with all metrics
-│   │   ├── metrics.py           # Metric computations
-│   │   ├── checkpoint.py        # Save/load
-│   │   ├── comet_logger.py      # Comet ML wrapper
-│   │   ├── hooks.py             # LR schedule, DRW, CBRM warmup
-│   │   └── distributed.py       # DDP helpers
-│   └── utils/
-│       ├── seed.py              # Deterministic seeding
-│       ├── dist.py              # Rank/world helpers
-│       ├── logging.py           # Console, CSV, JSON loggers
-│       ├── config.py            # Hydra helpers
-│       ├── plotting.py          # Confusion, reliability, histograms
-│       └── misc.py              # AMP, freeze, timers
-├── scripts/
-│   ├── train_stage1.py          # Stage 1 entry point
-│   ├── train_stage2.py          # Stage 2 entry point
-│   ├── eval.py                  # Standalone evaluation
-│   ├── make_cifar_lt.py         # Generate CIFAR-LT splits
-│   ├── run_experiments.py       # GPU scheduler
-│   ├── summarize_results.py     # Aggregate results
-│   ├── plot_results.py          # Comparison plots
-│   ├── setup.sh                 # Environment setup
-│   ├── launch_stage1.sh         # tmux launcher for stage 1
-│   ├── launch_stage2.sh         # tmux launcher for stage 2
-│   ├── run_suite.sh             # Full suite launcher
-│   ├── attach_tmux.sh           # tmux attach helper
-│   ├── status.sh                # Status dashboard
-│   └── kill_suite.sh            # Kill experiment suite
-├── tests/
-│   ├── test_losses.py
-│   ├── test_samplers.py
-│   ├── test_prototypes.py
-│   ├── test_boundary_probe.py
-│   ├── test_metrics.py
-│   ├── test_remote_scripts.py
-│   └── smoke_test.sh
-├── data/                        # Datasets (gitignored)
-├── outputs/                     # Experiment outputs (gitignored)
-└── logs/                        # Training logs (gitignored)
+```bibtex
+@misc{bscrt2026,
+  title  = {Balanced Softmax Classifier Retraining for Long-Tailed Recognition},
+  author = {Anonymous},
+  year   = {2026},
+  note   = {Code release}
+}
 ```
 
-## Default Hyperparameters
+## License
 
-### Stage 1
-| Parameter | Value |
-|-----------|-------|
-| Epochs | 200 |
-| Optimizer | SGD (momentum=0.9) |
-| Learning rate | 0.1 |
-| Weight decay | 5e-4 |
-| Scheduler | Cosine annealing |
-| Batch size | 128 |
-
-### Stage 2 (CBRM)
-| Parameter | Value |
-|-----------|-------|
-| Epochs | 40 |
-| Optimizer | SGD (momentum=0.9) |
-| Learning rate | 0.01 |
-| Sampler | Episodic P=16, K=8 |
-| Warmup epochs | 3 |
-| Prototypes (M) | 2 |
-| λ_cbr | 1.0 |
-| λ_compact | 0.05 |
-| λ_sep | 0.01 |
-| Top-k α | 0.25 |
-| γ₀ | 0.2 |
-| ρ | 0.05 |
-| σ₀ | 0.02 |
-| Bisection steps | 5 |
-| t_max | 0.8 |
+License to be finalized before public release.

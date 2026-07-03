@@ -1,0 +1,11 @@
+# @package _global_
+# cRT Stage 2: Freeze backbone, retrain classifier (class-balanced)
+defaults:
+  - override /dataset: places_lt
+  - override /model: resnet50
+  - override /loss: ce
+  - override /train: stage2_crt_places
+  - override /logging: comet
+
+stage1_checkpoint: outputs/places_crt_s1_seed${seed}/best.pt
+output_dir: outputs/places_crt_s2_seed${seed}

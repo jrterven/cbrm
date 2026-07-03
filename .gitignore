@@ -21,6 +21,7 @@ env/
 *~
 
 # Data (downloaded/generated datasets)
+data/
 data/cifar-10-batches-py/
 data/cifar-100-python/
 data/cifar-10-lt/
@@ -47,3 +48,17 @@ Thumbs.db
 # Secrets (never commit)
 .comet.config
 .env
+
+# Local LaTeX drafts and build artifacts
+paper/
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.synctex.gz
+*.toc
+*.out
+
+# Local experiment-service caches
+.cometml-runs/

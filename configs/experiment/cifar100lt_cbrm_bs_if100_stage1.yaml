@@ -10,4 +10,4 @@ defaults:
 dataset:
   imbalance_factor: 100
 
-output_dir: outputs/cifar100_cbrm_bs_if100_s1_seed${seed}
+output_dir: outputs/cifar100_cbrm_bs_if${dataset.imbalance_factor}_s1_seed${seed}

@@ -10,8 +10,8 @@ defaults:
 dataset:
   imbalance_factor: 100
 
-stage1_checkpoint: outputs/cifar100_cbrm_bs_if100_s1_seed${seed}/best.pt
-output_dir: outputs/cifar100_cbrm_bs_if100_s2_seed${seed}
+stage1_checkpoint: outputs/cifar100_cbrm_bs_if${dataset.imbalance_factor}_s1_seed${seed}/best.pt
+output_dir: outputs/cifar100_cbrm_bs_if${dataset.imbalance_factor}_s2_seed${seed}
 
 cbrm:
   enabled: true

@@ -4,10 +4,12 @@ defaults:
   - loss: ce
   - train: stage1
   - logging: comet
-  - optional experiment: null
   - _self_
+  - optional experiment: null
 
 seed: 1
+resume: null
+stage1_checkpoint: null
 output_dir: outputs/${dataset.name}_${loss.name}_if${dataset.imbalance_factor}_seed${seed}
 
 hydra:

@@ -1,11 +1,11 @@
-"""Setup script for CBRM: Counterfactual Boundary Risk Minimization."""
+"""Setup script for BS-cRT long-tailed recognition experiments."""
 from setuptools import setup, find_packages
 
 setup(
     name="cbrm",
     version="0.1.0",
-    description="Counterfactual Boundary Risk Minimization for Long-Tail Image Classification",
-    author="CBRM Research",
+    description="Balanced Softmax classifier retraining for long-tailed image classification",
+    author="BS-cRT Research",
     python_requires=">=3.10",
     packages=find_packages(where="src"),
     package_dir={"": "src"},

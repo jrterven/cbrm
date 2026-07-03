@@ -8,9 +8,9 @@ weight_decay: 5.0e-4
 scheduler: cosine
 warmup_epochs: 0
 sampler: instance
-num_workers: 4
+num_workers: 2
 pin_memory: true
 amp: false
 grad_accum_steps: 1
-save_every: 50
+save_every: 10
 tensorboard: true

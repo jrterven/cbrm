@@ -143,6 +143,11 @@ class Trainer:
         self.best_metric = 0.0
         self.start_epoch = 0
 
+        # Detect if backbone is fully frozen (cRT) — keep it in eval mode
+        # to preserve BatchNorm running statistics from stage 1
+        trainable_bb = sum(1 for p in backbone.parameters() if p.requires_grad)
+        self.backbone_frozen = (trainable_bb == 0)
+
     def train(self, resume_path: Optional[str] = None) -> Dict[str, Any]:
         """Run the full training loop.
 
@@ -299,7 +304,10 @@ class Trainer:
         Returns:
             Dict with averaged training metrics.
         """
-        self.backbone.train()
+        if self.backbone_frozen:
+            self.backbone.eval()
+        else:
+            self.backbone.train()
         self.classifier.train()
         if self.projection_head is not None:
             self.projection_head.train()

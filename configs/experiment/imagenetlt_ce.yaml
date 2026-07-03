@@ -1,0 +1,9 @@
+# @package _global_
+defaults:
+  - override /dataset: imagenet_lt
+  - override /model: resnet50
+  - override /loss: ce
+  - override /train: stage1_imagenet
+  - override /logging: comet
+
+output_dir: outputs/imagenet_ce_seed${seed}

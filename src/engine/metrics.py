@@ -213,11 +213,14 @@ def margin_statistics(
         Dict with per-bucket mean margin.
     """
     B, C = logits.shape
+    # Promote to fp32 to avoid fp16 overflow when masking
+    if logits.dtype != np.float32 and logits.dtype != np.float64:
+        logits = logits.astype(np.float32)
     # True class logit
     true_logits = logits[np.arange(B), labels]
     # Best non-true logit
     masked = logits.copy()
-    masked[np.arange(B), labels] = -1e9
+    masked[np.arange(B), labels] = np.finfo(masked.dtype).min
     max_other = masked.max(axis=1)
     margins = true_logits - max_other
 

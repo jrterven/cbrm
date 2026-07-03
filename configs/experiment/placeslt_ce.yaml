@@ -1,0 +1,9 @@
+# @package _global_
+defaults:
+  - override /dataset: places_lt
+  - override /model: resnet50
+  - override /loss: ce
+  - override /train: stage1_places
+  - override /logging: comet
+
+output_dir: outputs/places_ce_seed${seed}
